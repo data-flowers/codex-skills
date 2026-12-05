@@ -150,3 +150,47 @@ test('schema CLI returns failure status for a blocked schema', async t => {
   process.argv = ['node','schema','--base','appExample','--table','tblExample','--json'];
   assert.equal(await schemaMain(), 2);
 });
+
+test('target resolver rejects discrepancies before requests and preserves an explicit view', async t => {
+  const {resolveTarget} = await import('../airtable_common.mjs');
+  const rawUrl = 'https://airtable.com/appOne/tblOne/viwOne';
+  for (const key of ['baseId', 'tableId', 'viewId']) {
+    assert.throws(() => resolveTarget({rawUrl, [key]: 'other'}), /Conflicting Airtable targets/);
+  }
+  assert.equal(resolveTarget({rawUrl:'https://airtable.com/appOne/tblOne', viewId:'viwExtra'}).viewId, 'viwExtra');
+  const {calls} = await environment(t);
+  process.argv = ['node', 'schema', '--url', rawUrl, '--table', 'tblOther'];
+  await assert.rejects(schemaMain(), /Conflicting/);
+  assert.equal(calls.length, 0);
+});
+
+test('Published requires a checkbox and multiselect preserves labels containing commas', () => {
+  const target = table();
+  target.fields.push({name:'Published', type:'singleLineText'});
+  assert.equal(auditTable(target).status, 'blocked');
+  assert.ok(buildPlan(target).notes.some(note => note.field === 'Published'));
+  assert.throws(() => validateSchema(target, ['Published'], []), /Unexpected Published/);
+  const map = new Map([['Tags', {type:'multipleSelects', options:{choices:['A, B', 'C'].map(name => ({name}))}}]]);
+  assert.deepEqual(prepareFieldPayload({Tags:'A, B'}, ['Tags'], map).Tags, ['A, B']);
+  assert.deepEqual(prepareFieldPayload({Tags:'A, B; C'}, ['Tags'], map).Tags, ['A, B', 'C']);
+  assert.throws(() => prepareFieldPayload({Tags:'A, B, C'}, ['Tags'], map), /Ambiguous/);
+});
+
+test('a failed write retains its billed-unknown attempt and preceding schema read', async t => {
+  const {root} = await environment(t);
+  const csv = path.join(root, 'delta.csv');
+  await fs.writeFile(csv, 'Id,Description\n001,Updated\n');
+  const get = globalThis.fetch;
+  globalThis.fetch = (...args) => {
+    if (args[1].method === 'PATCH') throw new Error('test fail');
+    return get(...args);
+  };
+  process.argv = ['node','upsert','--base','appExample','--table','tblExample','--csv',csv,'--execute'];
+  await assert.rejects(main(), /test fail/);
+  const dir = path.join(root, 'ptah-receipts');
+  const [id] = await fs.readdir(dir);
+  const receipt = JSON.parse(await fs.readFile(path.join(dir,id,'receipt.json')));
+  assert.equal(receipt.status, 'failed');
+  assert.deepEqual(receipt.stages.map(s => [s.operation, s.attempts, s.estimated_usd]),
+    [['read schema', 1, null], ['write records', 1, null]]);
+});

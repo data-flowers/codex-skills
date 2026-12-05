@@ -137,6 +137,9 @@
       "computed": false
     }
   ],
+  "optionalFields": [
+    {"name": "Published", "acceptedTypes": ["checkbox"], "upload": true}
+  ],
   "booleans": {
     "true": [
       "1",

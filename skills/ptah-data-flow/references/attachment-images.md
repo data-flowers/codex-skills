@@ -294,7 +294,7 @@ For every record:
    last-modified fields.
 3. Upload the optimized bytes through Airtable's content attachment endpoint.
    Do not clear the existing attachment first.
-4. Identify exactly one new attachment id.
+4. Identify exactly one new attachment id. Verify its served bytes against the reviewed hash and decode every available thumbnail, including the smallest. A failed check leaves the originals and the appended candidate available for inspection.
 5. PATCH only the target attachment field, retaining only the new attachment
    id. This prunes the old file after the new one is safely present.
 6. Read the record back and require exactly one intended attachment with the
@@ -473,6 +473,15 @@ Preservation checks after attachment maintenance:
 - if an attachment count changes, stop and report the row ids before doing further writes
 - re-run the schema audit if the update touched boundary setup or if the remote behavior looks surprising
 
+
+## Narrow repairs
+
+Use `--only-id ID` to select an exact stable ID before source downloads and
+transformations. Its manifest and default verification report have a separate
+ID-specific filename. With `--reuse-manifest`, a first narrow repair can reuse
+a reviewed full-set manifest. Use `--only NAME-OR-ID --execute` for the existing
+full-set preparation and single-upload pilot. Remote sources in new manifests
+are identified by hostname and a fingerprint of the original URL.
 
 ## Reusing reviewed assets
 

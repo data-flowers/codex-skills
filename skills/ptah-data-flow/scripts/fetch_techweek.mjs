@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { acceptedDirectory, promoteSnapshot } from './techweek_snapshot.mjs';
+import { usageStage, saveReceipt } from './stage_receipt.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,13 +85,14 @@ export async function refreshTechweek({ directory, city = 'sf', client = createT
   if (!selectedCity) throw new Error('source_city_not_available');
   const filters = await client.call('list_filters', { city });
   validateCatalog(selectedCity, filters);
-  const previousManifest = await readJson(path.join(directory, 'source-manifest.json'), null);
+  const accepted = await acceptedDirectory(directory);
+  const previousManifest = await readJson(path.join(accepted, 'source-manifest.json'), null);
   const previousYear = previousManifest?.year ?? Number(previousManifest?.dates?.[0]?.slice(0, 4));
   if (previousManifest?.city && (previousManifest.city !== city ||
       (Number.isFinite(previousYear) && previousYear !== selectedCity.year))) throw new Error('source_directory_scope_mismatch');
   const [oldListing, oldEvents, oldReport] = await Promise.all([
-    readJson(path.join(directory, 'listing.json'), []), readJson(path.join(directory, 'events.json'), []),
-    readJson(path.join(directory, 'fetch-report.json'), {}),
+    readJson(path.join(accepted, 'listing.json'), []), readJson(path.join(accepted, 'events.json'), []),
+    readJson(path.join(accepted, 'fetch-report.json'), {}),
   ]);
   if (!Array.isArray(oldListing) || !Array.isArray(oldEvents)) throw new Error('source_local_snapshot_invalid');
   if ([...oldListing, ...oldEvents].some(event => event.citySlug !== city)) throw new Error('source_directory_scope_mismatch');
@@ -99,7 +102,7 @@ export async function refreshTechweek({ directory, city = 'sf', client = createT
   const oldEvidence = new Map(oldEvents.map(event => [event.id, event]));
   const listing = await enumerateEvents(client, city, {}, maxPages);
   await fs.mkdir(path.join(directory, 'cache'), { recursive: true });
-  const tracks = await collectTracks({ client, directory, city: selectedCity, filters, events: listing.events, now, ttlMs, force, maxPages });
+  const tracks = await collectTracks({ client, directory: accepted, city: selectedCity, filters, events: listing.events, now, ttlMs, force, maxPages });
   const events = Array(listing.events.length), errors = [], details = { fetched: 0, reused: 0, legacyReused: 0 };
   const refreshReasons = {};
   await pool(listing.events, workers, async (row, index) => {
@@ -168,7 +171,7 @@ export async function refreshTechweek({ directory, city = 'sf', client = createT
     await writeJson(path.join(directory, 'fetch-report-latest.json'), report);
     return report;
   }
-  for (const [name, value] of Object.entries({ 'cities.json': cities, 'filters.json': filters, 'listing.json': listing.events,
+  await promoteSnapshot(directory, { 'cities.json': cities, 'filters.json': filters, 'listing.json': listing.events,
     'events.json': events, 'track-memberships.json': tracks, 'mcp-tools.json': manifest, 'source-delta.json': delta,
     'source-manifest.json': { version: 2, source: TECHWEEK_ENDPOINT, city, year: selectedCity.year,
       dates: selectedCity.days, timeZone: selectedCity.timeZone, discovered: events.length, inScope: events.length,
@@ -177,8 +180,7 @@ export async function refreshTechweek({ directory, city = 'sf', client = createT
       crawl: { target: 'discovered', attempted: events.length, recovered: events.length, failedSourceIds: [] },
       identity: { stableSourceIdsAvailable: true, profileUrlsAvailable: events.every(event => typeof event.eventUrl === 'string' && event.eventUrl.startsWith('https://')) },
       scopeRule: `Official ${city} calendar, edition ${selectedCity.year}; preserve boundary-spanning dates`,
-      membership, fetchedAt: report.fetchedAt } })) await writeJson(path.join(directory, name), value);
-  await writeJson(path.join(directory, 'fetch-report.json'), report);
+      membership, fetchedAt: report.fetchedAt }, 'fetch-report.json': report });
   await writeJson(path.join(directory, 'fetch-report-latest.json'), report);
   return report;
 }
@@ -186,7 +188,7 @@ export async function refreshTechweek({ directory, city = 'sf', client = createT
 export async function main(argv = process.argv.slice(2), defaults = {}) {
   const { values } = parseArgs({ args: argv, options: {
     dir: { type: 'string', default: defaults.directory }, city: { type: 'string', default: defaults.city ?? 'sf' },
-    'ttl-hours': { type: 'string', default: '24' }, force: { type: 'boolean' }, resume: { type: 'boolean' },
+    'receipt-dir': { type: 'string' }, 'ttl-hours': { type: 'string', default: '24' }, force: { type: 'boolean' }, resume: { type: 'boolean' },
     workers: { type: 'string', default: '2' }, 'interval-ms': { type: 'string', default: '1000' }, help: { type: 'boolean' },
   } });
   if (values.help) {
@@ -195,8 +197,19 @@ export async function main(argv = process.argv.slice(2), defaults = {}) {
   }
   const intervalMs = Number(values['interval-ms']);
   if (!Number.isFinite(intervalMs) || intervalMs < 250 || intervalMs > 60_000) throw new Error('invalid_request_interval');
-  const report = await refreshTechweek({ directory: values.dir, city: values.city, ttlMs: Number(values['ttl-hours']) * 3_600_000,
-    force: values.force, workers: Number(values.workers), client: createTechweekClient({ intervalMs }) });
+  const client = createTechweekClient({intervalMs});
+  let report;
+  try {
+    report = await refreshTechweek({ directory: values.dir, city: values.city, ttlMs: Number(values['ttl-hours']) * 3_600_000,
+      force: values.force, workers: Number(values.workers), client });
+  } finally {
+    if (values.dir) {
+      const stage = usageStage('source acquisition', 'techweek', 'fetch calendar');
+      Object.assign(stage, {attempts: client.metrics.requests, retries: client.metrics.retries,
+        cache_hits: report?.details.reused ?? 0, accepted_rows: report?.complete ? report.unique : 0});
+      console.error('Stage receipt', await saveReceipt(values['receipt-dir'] || path.join(values.dir, 'ptah-receipts'), [stage], report?.complete ? 'complete' : 'failed'));
+    }
+  }
   console.log(JSON.stringify({ complete: report.complete, published: false, events: report.unique, details: report.details,
     tracks: report.tracks.count, added: report.membership.addedIds.length, missing: report.membership.missingIds.length,
     changed: report.changedIds.length, failed: report.errors.length, requests: report.requests, elapsedMs: report.elapsedMs }));

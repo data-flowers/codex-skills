@@ -85,3 +85,5 @@ command; do not run a full replacement importer or regenerate every logo.
 For requested publication, use [guarded property publishing and delta
 verification](airtable-maintenance.md#requested-gateway-publication) when only
 properties changed; core changes require the normal refresh.
+
+Accepted artifacts share an atomic `.ptah-accepted` directory link. Existing filenames resolve through this link. For a consistent multi-file read, resolve the directory once and read that generation. The adapter retains previous generations under `.ptah-generations`. Keep the directory and its links together when copying the source workspace.

@@ -53,7 +53,7 @@ Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
 3. Inspect the explicit working area and identify the dataset, source system,
    counted scope, source of truth, current stage, remote target, and next bounded
    transform.
-4. Read [references/stages.md](references/stages.md) only when stage routing or exit criteria are unclear.
+4. For reusable starting prompts see [references/prompt-starters.md](references/prompt-starters.md). Read [references/stages.md](references/stages.md) only when stage routing or exit criteria are unclear.
 5. Read only the task-specific references below. Do not preload every reference.
 
 ## Reference routing
@@ -65,6 +65,7 @@ Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
 - Taxonomy: [references/taxonomy.md](references/taxonomy.md)
 - Sparse-source enrichment: [references/enrichment.md](references/enrichment.md)
 - Event attendee or affiliation-assisted enrichment: [references/event-affiliation-enrichment.md](references/event-affiliation-enrichment.md)
+- Per-stage costs, preflight estimates and offline receipts: [references/run-costs.md](references/run-costs.md)
 - Gemini rewrite runners: [references/rewrite-runners.md](references/rewrite-runners.md)
 - Credential sourcing or ambiguous secret references: [references/credential-sourcing.md](references/credential-sourcing.md)
 - First/full Airtable publication or schema repair: [references/airtable-boundary.md](references/airtable-boundary.md)

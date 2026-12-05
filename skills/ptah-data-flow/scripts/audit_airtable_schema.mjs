@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isMain, CONTRACT, arg, hasFlag, fail, parseAirtableUrl, fetchBaseSchema, describeNameIssue, buildFieldMaps } from "./airtable_common.mjs";
+import { isMain, CONTRACT, FIELD_RULES, arg, hasFlag, fail, resolveTarget, fetchBaseSchema, describeNameIssue, buildFieldMaps } from "./airtable_common.mjs";
 
 // Usage:
 //   AIRTABLE_TOKEN=pat... node audit_airtable_schema.mjs --url "https://airtable.com/app.../tbl.../viw...?blocks=hide"
@@ -10,10 +10,11 @@ export function auditTable(table) {
   const issues = [];
   const { exact, normalized } = buildFieldMaps(table.fields || []);
 
-  for (const expected of CONTRACT) {
+  for (const expected of FIELD_RULES) {
     const exactField = exact.get(expected.name) || null;
     const normalizedField = normalized.get(expected.name) || null;
 
+    if (!exactField && !normalizedField && !CONTRACT.includes(expected)) continue;
     if (!exactField && !normalizedField) {
       issues.push({
         code: "missing_field",
@@ -65,22 +66,9 @@ export async function main() {
     fail("Missing AIRTABLE_TOKEN in environment.");
   }
 
-  let baseId = arg("base");
-  let tableId = arg("table");
-  let viewId = arg("view");
   const rawUrl = arg("url");
+  const {baseId, tableId, viewId} = resolveTarget({rawUrl, baseId: arg("base"), tableId: arg("table"), viewId: arg("view")});
   const asJson = hasFlag("json");
-
-  if (rawUrl) {
-    const parsed = parseAirtableUrl(rawUrl);
-    baseId ||= parsed.baseId;
-    tableId ||= parsed.tableId;
-    viewId ||= parsed.viewId;
-  }
-
-  if (!baseId || !tableId) {
-    fail("Required: --url airtable_url or --base app... --table tbl... [--view viw...]");
-  }
 
   let schemaData;
   try {

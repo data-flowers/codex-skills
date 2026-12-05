@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from gemini_rewrite_common import atomic_write_text, load_csv
+from ptah_io import atomic_write_text, load_csv
 
 CONTRACT = json.loads(Path(__file__).with_name("ptah_contract.json").read_text())
 
@@ -211,8 +211,8 @@ def load_source_manifest(path: Path | None, rows: list[dict[str, Any]]) -> dict[
         }
 
     data = json.loads(path.read_text())
-    if not isinstance(data, dict) or data.get("version") != 1:
-        raise ValueError("Source manifest requires version 1")
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] not in (1, 2):
+        raise ValueError("Source manifest requires version 1 or 2")
     population = data.get("population")
     crawl = data.get("crawl")
     identity = data.get("identity", {})
@@ -293,6 +293,34 @@ def load_source_manifest(path: Path | None, rows: list[dict[str, Any]]) -> dict[
     }
 
 
+def publication_controls(rows, ids, names, has_published_field, full_snapshot):
+    placeholder_rows = []
+    published_placeholder_rows = []
+    invalid_published_rows = []
+    published_true = 0
+    publication_flags: list[bool] = []
+    for index, row in enumerate(rows):
+        row_number = index + 2
+        normalized_name = normalized_words(names[index])
+        source_type = source_type_text(row)
+        is_placeholder = normalized_name in PLACEHOLDER_NAMES or bool(NON_ENTITY_TYPE.search(source_type))
+        published, valid_published = parse_bool(value(row, "Published", "published"))
+        if has_published_field:
+            explicit = value(row, "Published", "published")
+            if not valid_published or (full_snapshot and (explicit is None or str(explicit).strip() == "")):
+                invalid_published_rows.append(row_number)
+            if published:
+                published_true += 1
+        publication_flags.append(bool(published) if has_published_field else True)
+        if is_placeholder:
+            record = {"row": row_number, "id": ids[index], "name": names[index], "sourceType": source_type}
+            placeholder_rows.append(record)
+            if published:
+                published_placeholder_rows.append(record)
+
+    return publication_flags, published_true, placeholder_rows, published_placeholder_rows, invalid_published_rows
+
+
 def main() -> int:
     args = parse_args()
     rows, fields = load_rows(args.input)
@@ -360,28 +388,8 @@ def main() -> int:
     ]
     missing_names = [index + 2 for index, item in enumerate(names) if not item and (kind != "delta" or "Name" in fields)]
 
-    placeholder_rows = []
-    published_placeholder_rows = []
-    invalid_published_rows = []
-    published_true = 0
-    publication_flags: list[bool] = []
-    for index, row in enumerate(rows):
-        row_number = index + 2
-        normalized_name = normalized_words(names[index])
-        source_type = source_type_text(row)
-        is_placeholder = normalized_name in PLACEHOLDER_NAMES or bool(NON_ENTITY_TYPE.search(source_type))
-        published, valid_published = parse_bool(value(row, "Published", "published"))
-        if "Published" in row or "published" in row:
-            if not valid_published:
-                invalid_published_rows.append(row_number)
-            if published:
-                published_true += 1
-        publication_flags.append(bool(published) if has_published_field else True)
-        if is_placeholder:
-            record = {"row": row_number, "id": ids[index], "name": names[index], "sourceType": source_type}
-            placeholder_rows.append(record)
-            if published:
-                published_placeholder_rows.append(record)
+    (publication_flags, published_true, placeholder_rows, published_placeholder_rows,
+     invalid_published_rows) = publication_controls(rows, ids, names, has_published_field, kind != "delta")
 
     orphan_context_rows = [index + 2 for index, (desc, ctx) in enumerate(zip(descriptions, contexts)) if ctx and not desc]
     pending_context_rows = [index + 2 for index, (desc, ctx) in enumerate(zip(descriptions, contexts)) if desc and not ctx]
@@ -450,7 +458,6 @@ def main() -> int:
         for index in range(len(rows))
         if publication_flags[index]
         and taxonomy_confidences[index].casefold() == "high"
-        and evidence_bases[index]
         and not basis_is_grounded(index)
     ]
     published_generic_description_rows = [

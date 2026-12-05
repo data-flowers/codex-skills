@@ -29,6 +29,20 @@ export function parseAirtableUrl(rawUrl) {
   }
   return { baseId: match.groups.base, tableId: match.groups.table, viewId: match.groups.view || null };
 }
+export function resolveTarget({rawUrl, baseId, tableId, viewId}) {
+  const target = {baseId, tableId, viewId};
+  if (rawUrl) {
+    for (const [key, value] of Object.entries(parseAirtableUrl(rawUrl))) {
+      if (value && target[key] && target[key] !== value) fail(`Conflicting Airtable targets for ${key}`);
+      target[key] ||= value;
+    }
+  }
+  if (!target.baseId || !target.tableId) fail("Required: --url or --base and --table");
+  return target;
+}
+
+export const FIELD_RULES = [...CONTRACT, ...CONTRACT_DATA.optionalFields];
+
 export async function fetchJson(url, token, options = {}) {
   const { method = 'GET', body, ...rest } = options;
   const response = await fetch(url, {

@@ -69,6 +69,7 @@ Rules:
 - Do not silently invent a substitute format just to fill the column.
 - Deterministic fact concatenation is acceptable in working notes or helper columns, but not as a silent replacement for final `AI Context`.
 - `Published` is an optional Airtable control field outside the 12-field Ptah contract. Retain it when the existing target or user requires it, write real booleans, and do not silently drop or default its state during a clean-table migration.
+- Where `Published` exists it must be a checkbox. Full snapshots must carry an explicit true or false on every row. In a narrow delta an omitted or blank field preserves its remote value.
 - Decide `Published` only after entity-eligibility review. Event placeholders,
   individuals, private registrations, students, and “no organization” values
   must not inherit a blanket `true` default.

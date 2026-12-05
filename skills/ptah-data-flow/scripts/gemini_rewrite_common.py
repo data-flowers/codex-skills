@@ -2,43 +2,27 @@
 
 from __future__ import annotations
 
-import csv
-import io
-import tempfile
-import warnings
 import hashlib
 import json
 import os
 import re
+import warnings
 from pathlib import Path
 from typing import Any
 from urllib import error, request
+
+from ptah_io import atomic_write_text, load_csv, write_csv
 
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 
 
 class GeminiGenerationError(RuntimeError):
-    def __init__(self, message: str, *, usage=None, status=None):
+    def __init__(self, message: str, *, usage=None, status=None, model_version=None):
         super().__init__(message)
         self.usage = usage
         self.status = status
-
-
-def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding=encoding, newline="", dir=path.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-
+        self.model_version = model_version
 
 
 def require_api_key(cli_value: str | None = None) -> str:
@@ -46,27 +30,6 @@ def require_api_key(cli_value: str | None = None) -> str:
     if not api_key:
         raise SystemExit("Set GEMINI_API_KEY or pass --api-key.")
     return api_key
-
-
-def load_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open(newline="", encoding="utf-8-sig") as handle:
-        reader = csv.DictReader(handle)
-        fields = list(reader.fieldnames or [])
-        if not fields or any(not field for field in fields) or len(set(fields)) != len(fields):
-            raise ValueError("CSV headers must be nonblank and unique")
-        rows = list(reader)
-        if any(None in row or any(value is None for value in row.values()) for row in rows):
-            raise ValueError("CSV row width does not match its header")
-        return fields, rows
-
-
-def write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
-    buffer = io.StringIO(newline="")
-    writer = csv.DictWriter(buffer, fieldnames=fieldnames)
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({field: row.get(field, "") for field in fieldnames})
-    atomic_write_text(path, buffer.getvalue(), encoding="utf-8-sig")
 
 
 def normalize_whitespace(value: str) -> str:
@@ -104,29 +67,6 @@ def row_cache_key(row: dict[str, str], row_index: int, id_column: str, name_colu
     if not isinstance(row_id, str) or not row_id.strip():
         raise ValueError(f"Row {row_index + 1} requires a nonblank text {id_column}")
     return row_id
-
-
-def row_source_fingerprint(
-    row: dict[str, str],
-    *,
-    columns: list[str],
-    model: str,
-    prompt_version: str,
-    system_instruction: str,
-    prompt_template: str,
-) -> str:
-    payload = {
-        "model": model,
-        "prompt_version": prompt_version,
-        "system_instruction": system_instruction,
-        "prompt_template": prompt_template,
-        "fields": {
-            column: row.get(column, "")
-            for column in sorted(set(columns))
-        },
-    }
-    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def parse_csv_list(raw: str | None) -> list[str]:
@@ -233,21 +173,25 @@ def call_gemini_json(
     except ValueError as exc:
         raise GeminiGenerationError("Gemini returned an invalid response envelope") from exc
     usage = data.get("usageMetadata")
+    metadata = {"usage": usage, "model_version": data.get("modelVersion")}
     candidates = data.get("candidates") or []
     if not candidates:
-        raise GeminiGenerationError("No candidates returned", usage=usage)
+        raise GeminiGenerationError("No candidates returned", **metadata)
 
-    parts = candidates[0].get("content", {}).get("parts", [])
-    text = "".join(part.get("text", "") for part in parts).strip()
+    try:
+        parts = candidates[0].get("content", {}).get("parts", [])
+        text = "".join(part.get("text", "") for part in parts).strip()
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise GeminiGenerationError("Malformed candidate response", **metadata) from exc
     if not text:
-        raise GeminiGenerationError("Empty text response", usage=usage)
+        raise GeminiGenerationError("Empty text response", **metadata)
 
     try:
         parsed = json.loads(extract_json_text(text))
     except json.JSONDecodeError as exc:
-        raise GeminiGenerationError("Model did not return valid JSON", usage=usage) from exc
+        raise GeminiGenerationError("Model did not return valid JSON", **metadata) from exc
     if not isinstance(parsed, dict):
-        raise GeminiGenerationError("Model returned JSON, but the top level was not an object.", usage=usage)
+        raise GeminiGenerationError("Model returned JSON, but the top level was not an object.", **metadata)
     parsed["_usage_metadata"] = usage
     parsed["_model_version"] = data.get("modelVersion") or model
     parsed["_response_id"] = data.get("responseId") or ""

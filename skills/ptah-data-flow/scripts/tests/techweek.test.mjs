@@ -262,3 +262,37 @@ test('body decoding failures do not echo untrusted source contents', async () =>
     Response.json({ id: JSON.parse(options.body).id, result: { content: [{ type: 'text', text: 'untrusted response text' }] } }) });
   await assert.rejects(client.call('list_cities'), /^Error: mcp_tool_result_invalid$/);
 });
+
+test('atomic promotion preserves the accepted generation on a late failure', async t => {
+  const f = await environment(t);
+  await f.run();
+  const before = await Promise.all(['events.json', 'fetch-report.json', 'listing.json'].map(f.read));
+  const pointer = path.join(f.directory, '.ptah-accepted');
+  const original = fs.rename;
+  t.mock.method(fs, 'rename', async (from, to) => {
+    if (to === pointer) throw new Error('injected promotion failure');
+    return original(from, to);
+  });
+  f.rows[0].name = 'Updated name';
+  f.details.get('event-a').name = 'Updated name';
+  await assert.rejects(f.run({force: true}), /injected promotion failure/);
+  assert.deepEqual(await Promise.all(['events.json', 'fetch-report.json', 'listing.json'].map(f.read)), before);
+  fs.rename.mock.restore();
+  assert.deepEqual((await f.run()).changedIds, ['event-a']);
+});
+
+test('the dataset gate consumes the emitted Tech Week source manifest', async t => {
+  const f = await environment(t);
+  await f.run();
+  const {execFileSync} = await import('node:child_process');
+  const {fileURLToPath} = await import('node:url');
+  const scriptDir = fileURLToPath(new URL('../', import.meta.url));
+  const runGate = () => JSON.parse(execFileSync('python3', ['-B', '-c',
+    'import json,sys; from pathlib import Path; from audit_ptah_dataset import load_source_manifest; print(json.dumps(load_source_manifest(Path(sys.argv[1]), [{"sourceId":"event-a"}])))',
+    path.join(f.directory, 'source-manifest.json')], {cwd: scriptDir}));
+  assert.equal(runGate().ready, true);
+  const manifest = await f.read('source-manifest.json');
+  manifest.population.inScope++;
+  await f.write('source-manifest.json', manifest);
+  assert.equal(runGate().ready, false);
+});

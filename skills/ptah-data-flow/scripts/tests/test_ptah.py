@@ -14,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import audit_ptah_dataset as audit
 import gemini_rewrite_common as common
-import optimize_airtable_attachments as attachments
+import attachment_prepare as attachments
 import rewrite_ai_context_gemini as single
 import rewrite_ai_context_gemini_batched as batch
 import rewrite_descriptions_gemini as descriptions

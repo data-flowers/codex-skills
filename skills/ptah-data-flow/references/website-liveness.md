@@ -80,7 +80,7 @@ Inspect the destination view and Airtable schema before patching. Use every cont
 
 ## Verify Airtable and Ptah
 
-After the patch:
+For a routine Website correction, use the [narrow update and acceptance path](airtable-maintenance.md). For retirements or publication-control changes, verify the following:
 
 - verify total Airtable count is unchanged unless deletion was explicitly requested
 - verify the published view count changed by exactly the intended amount

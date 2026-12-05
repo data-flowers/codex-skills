@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { API_ROOT, isMain, arg, hasFlag, fail, parseAirtableUrl, fetchJson, fetchBaseSchema } from "./airtable_common.mjs";
+import { API_ROOT, isMain, arg, hasFlag, fail, resolveTarget, fetchJson, fetchBaseSchema } from "./airtable_common.mjs";
 
 // Usage:
 //   AIRTABLE_TOKEN=pat... node inspect_airtable_table.mjs --url "https://airtable.com/app.../tbl.../viw...?blocks=hide"
@@ -43,22 +43,9 @@ async function main() {
     fail("Missing AIRTABLE_TOKEN in environment.");
   }
 
-  let baseId = arg("base");
-  let tableId = arg("table");
-  let viewId = arg("view");
   const rawUrl = arg("url");
+  const {baseId, tableId, viewId} = resolveTarget({rawUrl, baseId: arg("base"), tableId: arg("table"), viewId: arg("view")});
   const asJson = hasFlag("json");
-
-  if (rawUrl) {
-    const parsed = parseAirtableUrl(rawUrl);
-    baseId ||= parsed.baseId;
-    tableId ||= parsed.tableId;
-    viewId ||= parsed.viewId;
-  }
-
-  if (!baseId || !tableId) {
-    fail("Required: --url airtable_url or --base app... --table tbl... [--view viw...]");
-  }
 
   let schemaData;
   try {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { API_ROOT, isMain, CONTRACT, arg, hasFlag, fail, parseAirtableUrl, fetchJson, fetchBaseSchema, describeNameIssue, buildFieldMaps } from "./airtable_common.mjs";
+import { API_ROOT, isMain, CONTRACT, FIELD_RULES, arg, hasFlag, fail, resolveTarget, fetchJson, fetchBaseSchema, describeNameIssue, buildFieldMaps } from "./airtable_common.mjs";
 
 // Usage:
 //   AIRTABLE_TOKEN=pat... node mutate_airtable_schema.mjs plan --url "https://airtable.com/app.../tbl.../viw...?blocks=hide"
@@ -25,7 +25,7 @@ export function buildPlan(table) {
   const notes = [];
   const { exact, normalized } = buildFieldMaps(table.fields || []);
 
-  for (const expected of CONTRACT) {
+  for (const expected of FIELD_RULES) {
     const exactField = exact.get(expected.name) || null;
     const normalizedField = normalized.get(expected.name) || null;
     const field = exactField || normalizedField;
@@ -40,6 +40,7 @@ export function buildPlan(table) {
       });
     }
 
+    if (!field && !CONTRACT.includes(expected)) continue;
     if (!field) {
       if (expected.createType) {
         actions.push({
@@ -67,20 +68,8 @@ export function buildPlan(table) {
 }
 
 async function loadTarget({ rawUrl, baseId, tableId, viewId, token }) {
-  let resolvedBaseId = baseId;
-  let resolvedTableId = tableId;
-  let resolvedViewId = viewId;
-
-  if (rawUrl) {
-    const parsed = parseAirtableUrl(rawUrl);
-    resolvedBaseId ||= parsed.baseId;
-    resolvedTableId ||= parsed.tableId;
-    resolvedViewId ||= parsed.viewId;
-  }
-
-  if (!resolvedBaseId || !resolvedTableId) {
-    fail("Required: --url airtable_url or --base app... --table tbl...");
-  }
+  const {baseId: resolvedBaseId, tableId: resolvedTableId, viewId: resolvedViewId} =
+    resolveTarget({rawUrl, baseId, tableId, viewId});
 
   let schemaData;
   try {

@@ -100,20 +100,27 @@ request/model, and quota errors stop the run so configuration can be corrected.
 Do not restart a throttled run at the same rate. Successful rows are cached even
 if another row later fails, and CSV/cache replacement is atomic.
 
-Each API attempt has an event in a local JSONL journal, including model, prompt
-version, prompt, response when available, retry number, and usage metadata.
-Cache hits are separate events with zero new API usage. Missing usage is reported
-as unavailable rather than zero. A compact run summary records totals and points
-to the detailed journal; neither includes credentials.
+Run with `--preflight` to inspect work and cache reuse before generation. Each
+invocation writes a unique journal and compact receipt beneath
+`<usage-report-stem>.runs/<run-id>/`. The usual `--usage-report` path remains
+the latest summary. Keep detailed journals in the dataset since they include
+prompts and response content. See [stage costs](run-costs.md) for pilot forecasts,
+historical pricing, retries and cross-stage reporting.
 
-Cache paths hash the exact id. Cache validity additionally depends on source
-fields, model, and prompt policy. Corrupt or mismatched entries are regenerated.
-Changing the model regenerates selected rows, so the first Gemini 3.8 Flash run
-uses fresh API calls even when an older model's cache exists. Subsequent runs
-reuse the new cache. `--missing-only` still skips populated target fields;
-omit it when existing text must be regenerated with the new model.
-Older slug-based caches are not trusted by the new runner; budget for one
-regeneration pass after upgrading. Caches and outputs remain dataset-scoped.
+Accepted rows are checkpointed in the row cache immediately. The default writes
+one final atomic CSV. A handled failure also writes a readable partial CSV.
+Use `--flush-every N` or `--flush-every-batches N` for periodic snapshots.
+Shards given `out.csv` write `out.shard-I-of-N.csv`. After all shards finish,
+rerun the same entrypoint and configuration without sharding, with
+`--assemble-from-cache`. It validates each selected entry and writes the combined
+CSV in input order. Missing or stale entries leave the destination untouched.
+Use the same selection when exporting a subset.
+
+Generation fingerprints include rendered context, allowed links, target, exact
+ID, validation name, model and prompt policy. The first run after upgrading
+regenerates selected entries made with the earlier fingerprint. Run preflight
+to see that cost exposure. `--missing-only` skips already populated target
+fields. A cache directory belongs to a single rewrite policy and target.
 
 ## Narrow maintenance
 

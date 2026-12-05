@@ -2,25 +2,17 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
 import threading
 import time
-import uuid
+from rewrite_accounting import RunLog, forecast
+from rewrite_plan import fingerprint, plan_jobs, restore_jobs
 
 import gemini_rewrite_common as common
-
-
-@dataclass
-class Job:
-    key: str
-    row: dict
-    fingerprint: str
-    context: str
-    links: list[str]
 
 
 def parse_args(*, target: str, batched: bool, argv=None):
@@ -47,8 +39,11 @@ def parse_args(*, target: str, batched: bool, argv=None):
     parser.add_argument('--max-attempts', type=int, default=3)
     parser.add_argument('--timeout-seconds', type=int, default=120)
     parser.add_argument('--request-delay-seconds', type=float, default=4.5)
-    parser.add_argument('--flush-every', type=int, default=20)
+    parser.add_argument('--flush-every', type=int, default=0)
     parser.add_argument('--flush-every-batches', type=int)
+    parser.add_argument('--assemble-from-cache', action='store_true')
+    parser.add_argument('--pilot-receipt', type=Path)
+    parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--usage-report', type=Path)
     parser.add_argument('--missing-only', action='store_true')
     parser.add_argument('--id', action='append', default=[])
@@ -76,53 +71,20 @@ def parse_args(*, target: str, batched: bool, argv=None):
     for name in ('input_csv', 'output_csv', 'cache_dir'):
         if getattr(args, name) is None:
             parser.error(f'--{name.replace("_", "-")} is required')
-    for name in ('workers', 'shard_count', 'max_attempts', 'timeout_seconds', 'flush_every', 'max_context_chars'):
+    for name in ('workers', 'shard_count', 'max_attempts', 'timeout_seconds', 'max_context_chars'):
         if getattr(args, name) < 1:
             parser.error(f'{name} must be positive')
     if not 1 <= args.batch_size <= (12 if batched else 1):
         parser.error('batch_size must be 1 for a single-row runner or between 1 and 12 for batching')
-    if args.limit < 0 or args.request_delay_seconds < 0 or not 0 <= args.shard_index < args.shard_count:
+    if args.assemble_from_cache and (args.force or args.shard_count != 1):
+        parser.error("Cache assembly requires an unsharded run without --force")
+    if args.flush_every < 0 or args.limit < 0 or args.request_delay_seconds < 0 or not 0 <= args.shard_index < args.shard_count:
         parser.error('Invalid limit, delay, or shard index')
     if args.flush_every_batches is not None:
         if args.flush_every_batches < 1:
             parser.error('flush_every_batches must be positive')
         args.flush_every = args.flush_every_batches * args.batch_size
     return args
-
-
-class RunLog:
-    def __init__(self, report: Path, model: str, version: str, target: str):
-        self.report = report
-        self.journal = report.with_suffix('.events.jsonl')
-        self.journal.parent.mkdir(parents=True, exist_ok=True)
-        self.run_id = str(uuid.uuid4())
-        self.model, self.version, self.target = model, version, target
-        self.events = []
-        self.lock = threading.Lock()
-
-    def record(self, **event):
-        event = {'run_id': self.run_id, 'model': self.model, 'prompt_version': self.version, 'stage': 'rewrite', 'target_column': self.target, **event}
-        with self.lock:
-            with self.journal.open('a', encoding='utf-8') as handle:
-                handle.write(json.dumps(event, ensure_ascii=False) + '\n')
-                handle.flush()
-            self.events.append(event)
-
-    def finish(self, *, status, rows):
-        api_events = [e for e in self.events if e['type'] == 'api']
-        totals = {}
-        for event in api_events:
-            for key, value in (event.get('usage') or {}).items():
-                if isinstance(value, int) and not isinstance(value, bool):
-                    totals[key] = totals.get(key, 0) + value
-        summary = {'run_id': self.run_id, 'model': self.model, 'prompt_version': self.version,
-                   'status': status, 'target_column': self.target, 'rows': rows, 'api_calls': len(api_events),
-                   'retries': sum(e['attempt'] > 1 for e in api_events),
-                   'cache_hits': sum(e['type'] == 'cache' for e in self.events),
-                   'usage_unavailable_calls': sum(e.get('usage') is None for e in api_events),
-                   'usage': totals, 'events_file': str(self.journal.resolve())}
-        common.atomic_write_text(self.report, json.dumps(summary, indent=2) + '\n')
-        return summary
 
 
 class RequestPacer:
@@ -141,84 +103,65 @@ class RequestPacer:
 
 def run_rewrite(*, target, result_field, version, system, template, validate, batched=False, argv=None):
     args = parse_args(target=target, batched=batched, argv=argv)
-    fields, rows = common.load_csv(args.input_csv)
-    for column in (args.id_column, args.name_column):
-        if column not in fields:
-            raise ValueError(f'Missing required column: {column}')
-    contexts = common.choose_context_columns(fields, common.parse_csv_list(args.context_columns), required=True)
-    links = common.choose_context_columns(fields, common.parse_csv_list(args.link_columns))
-    if args.target_column in contexts or args.target_column in links:
-        raise ValueError('Target column cannot also be an input; preserve prior text in a separate source column')
-    if args.target_column not in fields:
-        fields.append(args.target_column)
-        for row in rows:
-            row[args.target_column] = ''
-    ids = [common.row_cache_key(row, i, args.id_column, args.name_column) for i, row in enumerate(rows)]
-    if len(set(ids)) != len(ids):
-        raise ValueError('Input ids must be unique')
-    if set(args.id) - set(ids):
-        raise ValueError('Requested ids are missing from input')
     system = common.read_optional_text(args.system_file) or system
     template = common.read_optional_text(args.prompt_file) or template
-    selected = list(zip(ids, rows))
-    selected = [(key, row) for key, row in selected
-                if common.in_shard(key, args.shard_count, args.shard_index)
-                and (not args.id or key in args.id)
-                and (not args.missing_only or not row[args.target_column].strip())]
-    selected = selected[:args.limit or None]
-    jobs = []
-    for key, row in selected:
-        context = common.build_context_from_columns(row, contexts)
-        allowed_links = common.url_candidates_from_columns(row, links)
-        if len(key) + len(context) + sum(len(link) for link in allowed_links) > args.max_context_chars:
-            raise ValueError(f'Context exceeds --max-context-chars for id {key}; curate a shorter source excerpt or explicitly raise the cap')
-        fingerprint = common.row_source_fingerprint(row, columns=[*contexts, *links, args.id_column, args.name_column], model=args.model,
-                    prompt_version=version, system_instruction=system, prompt_template=template)
-        jobs.append(Job(key, row, fingerprint, context, allowed_links))
-    log = RunLog(args.usage_report or args.cache_dir / 'usage-summary.json', args.model, version, args.target_column)
-    pending = []
-    for job in jobs:
-        cached = None if args.force else common.load_cached_result(args.cache_dir, job.key)
-        if cached and cached.get('input_fingerprint') == job.fingerprint:
-            try:
-                stored, _ = validate(cached['raw_response'], job.row[args.name_column], job.links)
-                if stored != cached[result_field]:
-                    raise ValueError('Cached output differs from its validated response')
-                job.row[args.target_column] = stored
-                log.record(type='cache', id=job.key, usage=None)
-                continue
-            except (ValueError, KeyError, TypeError):
-                pass
-        pending.append(job)
+    fields, rows, jobs = plan_jobs(args, version, system, template)
+    pending, hits = restore_jobs(args, jobs, validate, result_field)
+    requests = (len(pending) + args.batch_size - 1) // args.batch_size
+    plan = {"selected_rows": len(jobs), "cache_hits": len(hits), "pending_rows": len(pending),
+            "planned_requests": requests, "maximum_attempts": requests * args.max_attempts}
+    policy = fingerprint([target, args.target_column, args.id_column, args.name_column, args.model,
+                          version, system, template, common.parse_csv_list(args.context_columns),
+                          common.parse_csv_list(args.link_columns), args.batch_size, args.max_attempts])
+    plan["model"] = args.model
+    plan["forecast"] = forecast(args.pilot_receipt, policy, len(pending), args.model, datetime.now(timezone.utc))
+    if args.preflight:
+        print(json.dumps(plan))
+        return 0
+    if args.assemble_from_cache and pending:
+        raise ValueError(f"{len(pending)} selected rows lack valid cache entries")
+    if args.shard_count > 1:
+        path = args.output_csv
+        args.output_csv = path.with_name(f"{path.stem}.shard-{args.shard_index}-of-{args.shard_count}{path.suffix}")
+    print(json.dumps(plan), file=sys.stderr)
     api_key = common.require_api_key(args.api_key) if pending else None
     stop = threading.Event()
     pacer = RequestPacer(args.request_delay_seconds)
-    groups = [pending[i:i + args.batch_size] for i in range(0, len(pending), args.batch_size)]
+    groups = (pending[i:i + args.batch_size] for i in range(0, len(pending), args.batch_size))
+    mode = "assembly" if args.assemble_from_cache else "forced" if args.force else "rewrite"
+    log = RunLog(args.usage_report or args.cache_dir / 'usage-summary.json', args.model, version,
+                 args.target_column, policy, mode)
+    for key in hits:
+        log.record(type='cache', id=key)
 
     def generate(group):
+        packets = [{'id': job.key, 'context': job.context, 'allowed_links': job.links} for job in group]
+        base_prompt = template.format(entities=json.dumps(packets, ensure_ascii=False), context=group[0].context,
+                                      target_column=args.target_column, allowed_links='\n'.join(group[0].links) or '- none')
         feedback = ''
+        group_id = None
         for attempt in range(1, args.max_attempts + 1):
-            packets = [{'id': job.key, 'context': job.context, 'allowed_links': job.links} for job in group]
-            prompt = template.format(entities=json.dumps(packets, ensure_ascii=False), context=group[0].context,
-                                     target_column=args.target_column, allowed_links='\n'.join(group[0].links) or '- none')
+            prompt = base_prompt
             if feedback:
                 prompt += '\nFix required: ' + feedback
             pacer.wait(stop)
+            attempt_id = log.start_attempt(attempt)
+            group_id = group_id or attempt_id
+            event = dict(group_id=group_id, type='api', attempt_id=attempt_id, ids=[job.key for job in group],
+                         attempt=attempt, prompt=prompt)
             try:
                 payload = common.call_gemini_json(api_key=api_key, model=args.model, system_instruction=system,
                                                  prompt=prompt, timeout_seconds=args.timeout_seconds)
             except common.GeminiGenerationError as exc:
-                log.record(type='api', ids=[job.key for job in group], attempt=attempt, usage=exc.usage,
-                           status='api-error', prompt=prompt)
+                log.record(**event, usage=exc.usage, model_version=exc.model_version, status='api-error', http_status=exc.status)
                 # Authentication/quota failures require a changed configuration, not more queued calls.
                 if exc.status in {400, 401, 403, 404, 429}:
                     stop.set()
                     raise
                 feedback = 'Previous request failed; return the requested JSON object.'
                 continue
-            log.record(type='api', ids=[job.key for job in group], attempt=attempt,
-                       usage=payload.get('_usage_metadata'), model_version=payload.get('_model_version'),
-                       status='response', prompt=prompt, response=payload)
+            event.update(usage=payload.get('_usage_metadata'), model_version=payload.get('_model_version'),
+                         response=payload)
             try:
                 outputs = payload.get('results') if batched else [payload]
                 if not isinstance(outputs, list) or not all(isinstance(item, dict) for item in outputs):
@@ -235,8 +178,10 @@ def run_rewrite(*, target, result_field, version, system, template, validate, ba
                     value, raw = validate(by_id[job.key], job.row[args.name_column], job.links)
                     normalized.append((job, value, raw))
             except (ValueError, TypeError, KeyError) as exc:
+                log.record(**event, status="validation-error")
                 feedback = str(exc)
                 continue
+            log.record(**event, status="accepted")
             # Persist successes in the worker so another worker's failure cannot discard completed calls.
             for job, value, raw in normalized:
                 common.save_cached_result(args.cache_dir, job.key, {'input_fingerprint': job.fingerprint,
@@ -244,29 +189,59 @@ def run_rewrite(*, target, result_field, version, system, template, validate, ba
             return normalized
         raise common.GeminiGenerationError(f'Failed after {args.max_attempts} attempts for {[j.key for j in group]}: {feedback}')
 
+    completed = writes = bytes_written = 0
+    last_snapshot = None
+
+    def snapshot():
+        nonlocal writes, bytes_written, last_snapshot
+        common.write_csv(args.output_csv, fields, rows)
+        writes += 1
+        bytes_written += args.output_csv.stat().st_size
+        last_snapshot = completed
+
+    def accept(future):
+        nonlocal completed
+        for job, value, _ in future.result():
+            job.row[args.target_column] = value
+            completed += 1
+
     status = 'failed'
-    completed = 0
+    active = set()
     try:
         with ThreadPoolExecutor(max_workers=args.workers) as executor:
-            futures = [executor.submit(generate, group) for group in groups]
             try:
-                for future in as_completed(futures):
-                    results = future.result()
-                    for job, value, _ in results:
-                        job.row[args.target_column] = value
-                        completed += 1
-                    if completed // args.flush_every != (completed - len(results)) // args.flush_every:
-                        common.write_csv(args.output_csv, fields, rows)
+                while True:
+                    while len(active) < args.workers and (group := next(groups, None)):
+                        active.add(executor.submit(generate, group))
+                    if not active:
+                        break
+                    done, _ = wait(active, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        active.remove(future)
+                        accept(future)
+                    if args.flush_every and completed // args.flush_every > (last_snapshot or 0) // args.flush_every:
+                        snapshot()
                     if completed % 25 < args.batch_size or completed == len(pending):
                         print(f'Generated {completed}/{len(pending)} rows', file=sys.stderr)
             except BaseException:
                 stop.set()
-                for future in futures:
+                for future in active:
                     future.cancel()
                 raise
+        if last_snapshot != completed:
+            snapshot()
         status = 'complete'
     finally:
-        common.write_csv(args.output_csv, fields, rows)
-        summary = log.finish(status=status, rows=len(jobs))
-        print(json.dumps({**summary, 'output': str(args.output_csv.resolve())}))
+        try:
+            if status == 'failed':
+                # The executor has joined. Preserve successes that finished during cancellation.
+                for future in active:
+                    if not future.cancelled() and future.exception() is None:
+                        accept(future)
+                if last_snapshot != completed:
+                    snapshot()
+        finally:
+            summary = log.finish(status=status, rows=len(jobs), accepted=completed,
+                                 csv_writes=writes, csv_bytes=bytes_written)
+            print(json.dumps({**summary, 'output': str(args.output_csv.resolve())}))
     return 0

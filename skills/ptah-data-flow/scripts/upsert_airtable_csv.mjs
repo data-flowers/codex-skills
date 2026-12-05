@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { CONTRACT, CONTRACT_DATA, API_ROOT, isMain, arg, hasFlag, fail, parsePositiveInt, parseAirtableUrl, fetchJson, fetchBaseSchema } from "./airtable_common.mjs";
+import { CONTRACT, FIELD_RULES, CONTRACT_DATA, API_ROOT, isMain, arg, hasFlag, fail, parsePositiveInt, resolveTarget, fetchJson, fetchBaseSchema } from "./airtable_common.mjs";
 
 // Usage:
 //   AIRTABLE_TOKEN=pat... node upsert_airtable_csv.mjs \
@@ -12,6 +12,8 @@ import { CONTRACT, CONTRACT_DATA, API_ROOT, isMain, arg, hasFlag, fail, parsePos
 // - Each work batch is internally split into endpoint-safe API requests.
 // - Uses Airtable field names from the CSV header.
 
+import { usageStage, saveReceipt } from "./stage_receipt.mjs";
+import path from "node:path";
 import fs from "node:fs/promises";
 
 const DEFAULT_BATCH_SIZE = 100;
@@ -157,7 +159,7 @@ export function validateInput(headers, rows, keys, clearFields = []) {
 export function prepareFieldPayload(row, headers, fieldMap, clearFields = []) {
   const fields = {};
   for (const header of headers) {
-    const contract = CONTRACT.find(field => field.name === header);
+    const contract = FIELD_RULES.find(field => field.name === header);
     const field = fieldMap.get(header);
     if (!field) fail(`Missing field metadata for ${header}`);
     if (contract?.upload === false || field.type === "multipleAttachments") fail(`Omit protected field ${header}`);
@@ -178,7 +180,13 @@ export function prepareFieldPayload(row, headers, fieldMap, clearFields = []) {
       if (![...CONTRACT_DATA.booleans.true, ...CONTRACT_DATA.booleans.false].includes(normalized)) fail(`Invalid checkbox for ${header}`);
       fields[header] = CONTRACT_DATA.booleans.true.includes(normalized);
     } else if (field.type === "multipleSelects") {
-      fields[header] = trimmed.split(/[;,]/).map(name => name.trim()).filter(Boolean);
+      const choices = field.options?.choices?.map(choice => choice.name) || [];
+      if (choices.includes(trimmed)) fields[header] = [trimmed];
+      else if (trimmed.includes(";")) fields[header] = trimmed.split(";").map(name => name.trim()).filter(Boolean);
+      else {
+        if (choices.some(name => name.includes(",") && trimmed.includes(name))) fail(`Ambiguous choices for ${header}; separate labels with semicolons`);
+        fields[header] = trimmed.split(",").map(name => name.trim()).filter(Boolean);
+      }
     } else if (["singleLineText", "multilineText", "richText", "singleSelect", "url", "email", "phoneNumber"].includes(field.type)) {
       fields[header] = value;
     } else {
@@ -197,7 +205,7 @@ export function validateSchema(table, headers, mergeFields) {
   const fields = new Map((table.fields || []).map(field => [field.name, field]));
   for (const header of headers) {
     if (!fields.has(header)) fail(`CSV field not found in Airtable schema: ${header}`);
-    const contract = CONTRACT.find(field => field.name === header);
+    const contract = FIELD_RULES.find(field => field.name === header);
     if (contract && !contract.acceptedTypes.includes(fields.get(header).type)) fail(`Unexpected ${header} type: ${fields.get(header).type}`);
   }
   for (const key of mergeFields) {
@@ -208,18 +216,9 @@ export function validateSchema(table, headers, mergeFields) {
   return fields;
 }
 
-export async function main() {
+async function upsert(schemaUsage, writeUsage) {
   const token = process.env.AIRTABLE_TOKEN;
-  let baseId = arg("base");
-  let tableId = arg("table");
-  const rawUrl = arg("url");
-  if (rawUrl) {
-    const parsed = parseAirtableUrl(rawUrl);
-    if ((baseId && baseId !== parsed.baseId) || (tableId && tableId !== parsed.tableId)) fail("Conflicting Airtable targets");
-    baseId = parsed.baseId;
-    tableId = parsed.tableId;
-  }
-  if (!baseId || !tableId) fail("Required: --url or --base and --table");
+  const {baseId, tableId} = resolveTarget({rawUrl: arg("url"), baseId: arg("base"), tableId: arg("table"), viewId: arg("view")});
   const csvPath = arg("csv");
   if (!csvPath) fail("Required: --csv");
   const recordIdColumn = arg("record-id-column");
@@ -242,6 +241,7 @@ export async function main() {
     table = boundary.table;
   } else {
     if (!token) fail("Missing AIRTABLE_TOKEN for schema inspection");
+    schemaUsage.attempts++;
     const schema = await fetchBaseSchema(baseId, token);
     table = schema.tables?.find(item => item.id === tableId || item.name === tableId);
   }
@@ -259,18 +259,35 @@ export async function main() {
   if (!token) fail("Missing AIRTABLE_TOKEN in environment");
   let created = 0, updated = 0;
   for (const [index, records] of apiBatches.entries()) {
+    writeUsage.attempts++;
     const response = await fetchJson(`${API_ROOT}/${baseId}/${encodeURIComponent(table.id)}`, token, {
       method: "PATCH", body: {
         ...(!recordIdColumn ? {performUpsert: {fieldsToMergeOn: keys}} : {}), records,
       },
     });
     if (!Array.isArray(response.records) || response.records.length !== records.length) fail("Surprising Airtable response; stop and inspect the affected rows");
+    writeUsage.accepted_rows += response.records.length;
     created += response.createdRecords?.length || 0;
     updated += recordIdColumn ? response.records.length : response.updatedRecords?.length || 0;
     if ((index + 1) % 5 === 0 || index + 1 === apiBatches.length) console.error(`Uploaded ${Math.min((index + 1) * 10, payloadRows.length)}/${payloadRows.length} rows`);
     if (index + 1 < apiBatches.length) await sleep(throttleMs);
   }
   console.log(JSON.stringify({mode: "execute", created, updated, requests: apiBatches.length, rows: payloadRows.length}));
+}
+
+export async function main() {
+  const schema = usageStage("publication", "airtable", "read schema");
+  const writes = usageStage("publication", "airtable", "write records");
+  writes.accepted_rows = 0;
+  let status = "failed";
+  try {
+    await upsert(schema, writes);
+    status = hasFlag("execute") ? "complete" : "dry-run";
+  } finally {
+    const csv = arg("csv");
+    const directory = arg("receipt-dir") || (csv && path.join(path.dirname(csv), "ptah-receipts"));
+    if (directory) console.error("Stage receipt", await saveReceipt(directory, [schema, writes], status));
+  }
 }
 
 if (isMain(import.meta.url)) main().catch(error => {

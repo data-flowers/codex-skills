@@ -36,6 +36,7 @@ questions without replaying project history.
   },
   "artifacts": {
     "sourceManifest": "./data/source-manifest.json",
+    "costReport": "./reports/cost.json",
     "latestCoverage": "./data/grounding-audit.json",
     "latestVerification": "./data/verification.json",
     "latestManifest": "./data/manifest.json"
