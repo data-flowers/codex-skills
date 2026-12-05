@@ -123,6 +123,7 @@ narrow Stage 6 edit, validate only the changed ids, fields, and taxonomy pairs.
 
 - Enter this workflow only for explicit attachment work. Preserve existing logos by omitting them from general uploads.
 - Follow [attachment-images.md](references/attachment-images.md) for first-party discovery, identity review, contrast, completeness, normalization, and verified replacement. Never invent an official mark.
+- Before omitting an apparently blank logo, [review the served image on both backgrounds](references/attachment-images.md#review-an-apparently-blank-logo) at the viewer’s smallest display size. Preserve the client’s approved display decision.
 - Reuse reviewed assets only when source identity and transformation policy still match. Refresh remote sources explicitly when their bytes may have changed in place.
 
 ## Airtable and gateway boundary

@@ -89,56 +89,25 @@ def build_card(args: argparse.Namespace, source: Path, output: Path) -> None:
     subprocess.run(command, check=True)
 
 
-def build_qa(args: argparse.Namespace, output: Path, qa_output: Path) -> None:
+def build_qa(magick: str, source: Path, qa_output: Path, preview: int, thumbnail: int) -> None:
+    """Show the same first frame on white and black at two sizes."""
     qa_output.parent.mkdir(parents=True, exist_ok=True)
-    preview = min(args.qa_preview_size, args.size)
     panel_width = preview + 128
-    panel_height = preview + args.thumbnail_size + 176
-    thumbnail_x = (panel_width - args.thumbnail_size) // 2
-    thumbnail_y = preview + 112
+    panel_height = preview + thumbnail + 176
     command = [
-        args.magick,
-        "-size",
-        f"{panel_width * 2}x{panel_height}",
-        "xc:#ffffff",
-        "-fill",
-        "#000000",
-        "-draw",
+        magick, "-size", f"{panel_width * 2}x{panel_height}", "xc:white",
+        "-fill", "black", "-draw",
         f"rectangle {panel_width},0 {panel_width * 2 - 1},{panel_height - 1}",
-        "(",
-        str(output),
-        "-resize",
-        f"{preview}x{preview}",
-        ")",
-        "-geometry",
-        "+64+64",
-        "-composite",
-        "(",
-        str(output),
-        "-resize",
-        f"{preview}x{preview}",
-        ")",
-        "-geometry",
-        f"+{panel_width + 64}+64",
-        "-composite",
-        "(",
-        str(output),
-        "-resize",
-        f"{args.thumbnail_size}x{args.thumbnail_size}",
-        ")",
-        "-geometry",
-        f"+{thumbnail_x}+{thumbnail_y}",
-        "-composite",
-        "(",
-        str(output),
-        "-resize",
-        f"{args.thumbnail_size}x{args.thumbnail_size}",
-        ")",
-        "-geometry",
-        f"+{panel_width + thumbnail_x}+{thumbnail_y}",
-        "-composite",
-        str(qa_output),
     ]
+    for panel_x in (0, panel_width):
+        for size, y in ((preview, 64), (thumbnail, preview + 112)):
+            x = panel_x + (panel_width - size) // 2
+            command.extend([
+                "(", f"{source}[0]", "-auto-orient", "+repage", "-resize", f"{size}x{size}",
+                "-background", "none", "-gravity", "center", "-extent", f"{size}x{size}", ")",
+                "-gravity", "northwest", "-geometry", f"+{x}+{y}", "-composite",
+            ])
+    command.append(str(qa_output))
     subprocess.run(command, check=True)
 
 
@@ -200,7 +169,7 @@ def main() -> int:
     qa_output = None
     if args.qa_output:
         qa_output = Path(args.qa_output).expanduser().resolve()
-        build_qa(args, output, qa_output)
+        build_qa(args.magick, output, qa_output, min(args.qa_preview_size, args.size), args.thumbnail_size)
 
     print(
         json.dumps(

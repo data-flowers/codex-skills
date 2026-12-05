@@ -11,14 +11,14 @@ Use this workflow only when the user asks to update, compare, commit, push, inst
 
 ## Fast maintenance loop
 
-1. Locate the repository checkout and installed skill. Inspect the repository status and keep unrelated changes out of the skill update.
-2. Fetch the repository remote before editing. If the branch is behind or diverged, integrate the remote first; do not build a release on a stale base.
-3. Run `scripts/audit_skill_sync.py --source <repo-skill> --installed <installed-skill>`. Review every source-only, installed-only, and changed path. An installed-only change is a candidate lesson to port, not permission to overwrite a newer repository file wholesale.
-4. Make the semantic change in the repository copy. Merge overlapping guidance deliberately and preserve newer remote capabilities.
-5. Run `python3 scripts/check_skill.py` from the skill directory for the offline behavioral suite, Python/JavaScript syntax checks, and reference-link checks. Also run the skill frontmatter validator and repository whitespace check. Tests must make no live model or Airtable requests.
-6. Stage only the intended Ptah paths and create one logical commit after the full-tree audit. If pushing is authorized, fetch again when the task has been long-running or the remote may have changed, rebase before push, and never force-push merely to publish the skill.
-7. Refresh the installed skill from the final committed repository tree using the environment's supported installer or an exact local deployment. Do this after conflict resolution so the runtime receives the released result, not the pre-rebase draft.
-8. Run the parity audit again. Completion requires `identical: true`, a clean repository, the final commit id, and—when a push was requested—confirmation that the local branch and upstream match.
+1. Locate the repository checkout and installed skill. Inspect the repository status and keep unrelated changes out of the update.
+2. Identify the revision being compared. Before editing for a release, fetch the remote and integrate upstream changes.
+3. From the skill directory run `python3 scripts/audit_skill_sync.py --source <repo-skill> --installed <installed-skill>`. Exit 0 means file contents match. Exit 2 lists differences to review. An invalid skill directory is an error. For a comparison or review, report the findings and stop here.
+4. For a requested edit, make the semantic change in the repository copy. Review each source-only, installed-only, and changed path and preserve independently useful changes.
+5. From the skill directory run `python3 scripts/check_skill.py` for the offline behavioral suites, Python compilation, JavaScript syntax, and reference links. Run the skill frontmatter validator and repository whitespace check. Keep tests offline. A local edit can stop here.
+6. When committing is in scope, stage only the intended Ptah paths. For an authorized push, reconcile with upstream before pushing. If that changes the tested skill tree, including during conflict resolution, repeat step 5 on the final tree. Push the validated commit without force.
+7. For an authorized installation, refresh the installed skill from the final committed tree with the supported installer or an exact local deployment.
+8. After installation, rerun the parity audit and require `identical: true`. For a release, record the commit id and check for unintended pending changes. After a push, confirm the local commit matches upstream.
 
 ## Conflict rules
 

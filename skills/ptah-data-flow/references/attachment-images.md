@@ -1,6 +1,6 @@
 # Image attachment optimization
 
-Read this reference only when the user explicitly asks to fetch, populate,
+Read this reference only when the user explicitly asks to audit, fetch, populate,
 refresh, repair, or synchronize logos or other Airtable image attachments. Do
 not enter this workflow merely because the dataset contains a `Logo` field or
 some rows have blank attachments.
@@ -8,6 +8,7 @@ some rows have blank attachments.
 ## Contents
 
 - [Default image policy](#default-image-policy)
+- [Review an apparently blank logo](#review-an-apparently-blank-logo)
 - [Official asset discovery](#official-asset-discovery)
 - [Logo.dev candidate discovery](#logodev-candidate-discovery)
 - [Unsupported source formats](#unsupported-source-formats)
@@ -44,6 +45,45 @@ some rows have blank attachments.
   unchanged.
 - Record original and optimized MIME type, dimensions, bytes, SHA-256, source,
   output path, and compression percentage in a local manifest.
+
+## Review an apparently blank logo
+
+Before recommending omission or initials because a badge looks blank:
+
+1. Capture the exact image response used by the target viewer, including a
+   thumbnail or fallback-provider response when that is what rendered. Record
+   the stable row id, viewer build/surface, sanitized source, byte hash, decoded
+   dimensions, and whether any pixel has nonzero alpha. Missing bytes are
+   unverified. Distinguish an empty response, decode failure, fully transparent
+   image, and one-pixel placeholder. Check provider placeholders and unrelated
+   platform branding against first-party identity evidence.
+2. Render those same bytes on light and dark surfaces at the smallest size the
+   viewer actually uses. The [offline preview helper](../scripts/preview_served_logo.py)
+   uses ImageMagick to render white and black panels:
+
+   ```sh
+   python3 scripts/preview_served_logo.py --input ./served-image \
+     --qa-output ./served-preview.png --thumbnail-size 36
+   ```
+
+   Inspect the thumbnail on each panel. If an official mark disappears on one
+   but is recognizable on the other, record a contrast issue. Check the
+   official site for a square icon or a wordmark legible at that size.
+3. Keep the original when the target build demonstrably supplies a suitable
+   adaptive badge on the affected surfaces (for example map and search).
+   On a fixed background, prefer an official contrast-safe variant or use the
+   [contrast-card builder](#dual-background-card-builder). After an authorized
+   replacement, verify the served thumbnail and inspect the actual viewer.
+4. Keep source and first-party evidence, before/after previews, technical
+   finding, proposed remedy, and current approval together under the stable
+   row id. A recovered mark is a recommendation. Keep a client-approved
+   initials override in force until the client approves changing it.
+
+For example, a 128 × 128 white site icon can look empty on a white badge
+yet match the official artwork at 36 px on a dark badge. Record the
+contrast finding, the viewer build that showed the adaptive badge, and the
+approved initials together. A verified candidate can then be reconsidered
+without repeating discovery or silently changing the published profile.
 
 ## Official asset discovery
 
@@ -144,12 +184,13 @@ Logo visibility is a required attachment-quality check.
   and near-white foreground pixels.
 - Preview the candidate at realistic card sizes on both a near-white surface and
   a dark surface. A metadata-only check cannot detect a white-on-white failure.
-- For a white or translucent official mark, prefer an official square icon or
-  colored-background variant. If none exists, composite the official mark onto
+- For a white or translucent official mark on a fixed background, prefer an
+  official square icon or colored-background variant. If none exists, composite the official mark onto
   a background taken from the site's published `theme-color`, documented brand
   palette, or the mark's own official dark presentation.
-- If no official icon exists, leave the attachment blank by default. Create a
-  concise identity wordmark only after explicit user approval; record that it is
+- If no recognizable official artwork is available after this review, leave
+  the attachment blank by default. Create a concise identity wordmark only
+  after explicit user approval; record that it is
   a non-official fallback and never substitute an unrelated parent-company or
   generic icon.
 - If an opaque card can still blend into either pure white or pure black, add
@@ -293,7 +334,8 @@ while silently allowing every blank to pass. Audit the full published id set.
 
 Maintain a small, reviewed blank-logo exception artifact. Each entry must include
 the stable id, name, official website, evidence sources checked, and a concrete
-reason no publishable mark exists. Acceptance requires:
+reason for the blank, including an approved initials override when usable
+artwork exists. Acceptance requires:
 
 - every published id is present exactly once
 - every non-exempt published row has one intended logo
@@ -379,9 +421,10 @@ optimized Airtable storage is part of the request, read
    - if either dimension exceeds the viewer's realistic render size, transform
      it locally before upload; use a 256-pixel maximum dimension by default and
      treat 512 pixels as a ceiling for verified high-density or detailed needs
-   - inspect alpha and contrast on both light and dark card surfaces; for a
-     white/translucent mark, composite it onto an official brand or site-theme
-     background and run the optimizer with `--require-opaque`
+   - inspect the mark at thumbnail size using the
+     [viewer contrast decision](#review-an-apparently-blank-logo). If a contrast
+     card is needed, use an official brand or site-theme background and run
+     the optimizer with `--require-opaque`
 5. PATCH only the `Logo` field:
 
 ```json

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Run portable, offline Ptah behavioral, syntax, and reference checks."""
-import ast
 import json
 import os
 from pathlib import Path
@@ -15,7 +14,7 @@ python_files = list((root / 'scripts').rglob('*.py'))
 js_files = list((root / 'scripts').rglob('*.mjs'))
 for path in python_files:
     try:
-        ast.parse(path.read_text(), filename=str(path))
+        compile(path.read_bytes(), str(path), 'exec')
     except SyntaxError as error:
         errors.append(str(error))
 for path in js_files:
