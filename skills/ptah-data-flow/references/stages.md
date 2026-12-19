@@ -1,5 +1,9 @@
 # Stages
 
+## Garden-managed stages
+
+Use the [managed first move](garden.md) and stop before the local runners below. Stage 0 resolves scope and outstanding jobs. Stages 1–2 use registered sources and identity review. Stage 2b reconciles field observations. Stages 3–4 apply taxonomy and editorial judgment to the permitted evidence. Stage 5 proposes supported changes for owner review. Stage 5b checks adoption of the authorized release in each app. Stage 6 starts with due claims and unresolved coverage. Never infer acceptance from job completion or deployment from acceptance.
+
 ## Global lifecycle
 
 The user may enter from any point:

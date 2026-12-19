@@ -1,5 +1,7 @@
 # Credential sourcing
 
+For [Garden-managed work](garden.md), use the registered authenticated operator or agent context. Do not search for provider, Airtable or deployment keys. On denied access, stop the dependent action and report the scope. The credential search below applies to standalone work.
+
 Use this reference when a model API, Airtable PAT, deployment token, or other
 secret is needed.
 

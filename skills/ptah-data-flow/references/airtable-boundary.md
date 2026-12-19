@@ -1,5 +1,7 @@
 # Airtable publication boundary
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Use for first/full publication, schema changes, or surprising remote state.
 For routine edits read [maintenance](airtable-maintenance.md); for credentials
 and Ptah test/save read [connection setup](airtable-connection.md).

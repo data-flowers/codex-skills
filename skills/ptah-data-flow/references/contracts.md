@@ -1,5 +1,7 @@
 # Ptah data contract
 
+For [Garden-managed datasets](garden.md), read the permitted schema and projection first. Use the twelve fields below only where the dataset adopts that template. Preserve richer facts, units, relationships and native names. Never reshape WORLD solely to satisfy the standalone publication gate.
+
 ## Product rules
 
 - The user should be able to go from a rough list or a topic to a clean Ptah-ready dataset.

@@ -1,5 +1,24 @@
 # State and progress handoff
 
+## Garden-managed handoff
+
+For [Garden projects](garden.md), recover authoritative progress from the service. Skip the standalone state and chronology below. If a local pointer is useful, keep it under 4 KB in the private project root as `ptah-data-flow.garden-state.json`. Store only known fields. The dataset ID is required. Other keys are optional.
+
+```json
+{
+  "datasetId": "world",
+  "operation": "audit",
+  "requestKey": "world-3-site-age-2026-12-19",
+  "jobId": "example-job",
+  "revision": 3,
+  "skillVersion": "example-version"
+}
+```
+
+Record the actual skill revision or release when known. Optional `changeId` and `releaseId` are opaque references. Never store credentials, raw evidence, results, grants or endpoints. Treat the pointer as disposable. Resolve a missing ID from permitted recent jobs or changes before retrying. It cannot change the writer or supersede a newer revision.
+
+## Standalone projects
+
 Use two artifacts with different purposes:
 
 - `./ptah-data-flow.state.json`: compact current state, read by default

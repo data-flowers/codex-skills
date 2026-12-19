@@ -1,5 +1,11 @@
 # Stage costs and workload
 
+## Managed projects
+
+Use [Garden job receipts](garden.md) and the frozen cohort. Count an attempt once across retries of the same request key. Separate actual cash, metered credit, estimates, outstanding reservations and unpriced attempts. Track review effort separately. Do not double count an imported receipt and its original run. Quote cost per accepted change only with complete comparable costs and a positive accepted count. A missing receipt is an accounting gap. Never rerun paid work to replace it.
+
+## Standalone projects
+
 For a project total, pass the dataset directory or its receipt directories to [the offline cost report](../scripts/ptah_cost_report.py). Use a dataset-scoped output and add its path to `artifacts.costReport` in the state file.
 
 ```bash

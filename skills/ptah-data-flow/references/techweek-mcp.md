@@ -1,5 +1,7 @@
 # Tech Week MCP intake and refresh
 
+For a [managed dataset](garden.md), request an approved source binding through Garden. A direct Tech Week lookup in another application grants no Garden access. Use the direct connector below only for standalone projects.
+
 Use for the official calendar at `https://www.tech-week.com/api/mcp`.
 The first-party overview is [Tech Week MCP](https://www.tech-week.com/mcp).
 This is source intake, not permission to change canonical records or publish.

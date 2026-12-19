@@ -1,5 +1,7 @@
 # Source system, identity, and coverage
 
+For [managed discovery](garden.md), use a registered Garden source. Preserve native spellings and translations. Compare stable identities across aliases, holds, prior rejections, adjacent records and earlier research. Distinguish chapters from parent organizations even on a shared host. Report raw hits, overlaps, unique qualified entities and remaining gaps by region, language and source. Mark partial windows explicitly. Garden owns pagination, checkpoints and connector credentials.
+
 Use this reference for directories, event sites, catalogues, paginated listings,
 and other sources where a collection surface points to entity profiles.
 

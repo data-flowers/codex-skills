@@ -1,5 +1,7 @@
 # Routine Airtable maintenance
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Use for bounded edits to an already verified table. Read
 [airtable-boundary.md](airtable-boundary.md) for first/full publication, schema
 changes, or surprising remote behavior.

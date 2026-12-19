@@ -1,5 +1,13 @@
 # Prompt starters
 
+## Garden-managed requests
+
+- “Use Ptah on Garden dataset world. Audit the selected release for missing websites offline. Show IDs and evidence gaps without making changes.”
+- “Resume my Garden job by ID. Report which findings were accepted, what remains unresolved and which release each app adopted.”
+- “Review discovery gaps in Southeast Asia using local-language names. Reuse earlier Garden evidence and prepare a plan capped at $2. Do not start external research.”
+
+Start with [Garden operations](garden.md). The examples below retain the standalone workflow.
+
 Most people using this skill are doing one of three things:
 
 - starting with a messy file or folder and trying to turn it into something usable

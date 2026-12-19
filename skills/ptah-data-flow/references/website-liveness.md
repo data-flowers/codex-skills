@@ -1,5 +1,7 @@
 # Website liveness and retirement
 
+For [managed checks](garden.md), distinguish a missing URL, a missing field citation, a reachable site and a verified organizational identity. Keep last attempt and last successful support separate. A redirect or timeout warrants review. It cannot by itself authorize a replacement, retirement or publication change. Use Garden to verify and propose any correction.
+
 Use this reference when published entity URLs may be dead, moved, parked, or no longer representative of an operating entity.
 
 ## Contents

@@ -1,5 +1,7 @@
 # Airtable credentials and Ptah connection
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Use for credential setup, resolving a target, or testing/saving a Ptah connection.
 Read current state first and follow [credential sourcing](credential-sourcing.md).
 Reuse the environment or active workspace `.env`; ask for a source only when a

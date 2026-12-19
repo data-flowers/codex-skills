@@ -1,5 +1,7 @@
 # Artifacts
 
+For [Garden-managed work](garden.md), keep Garden receipts authoritative. [ptah_garden.py](../scripts/ptah_garden.py) resolves ownership and prepares read-only requests without dispatch. Use a private pointer only when useful. Standalone tools and outputs below remain available to unmigrated projects.
+
 This skill should stay self-contained.
 
 By default, it should only rely on:

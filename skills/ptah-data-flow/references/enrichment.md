@@ -1,5 +1,7 @@
 # Enrichment
 
+For [Garden-managed enrichment](garden.md), request only unresolved fields through the authorized job path. A known identity does not prove that earlier evidence covers the requested claim, unit or period. Check stored observations, conflicting owner decisions and effective dates. Separate verification from editorial rewrites. Leave unknowns unchanged. Use the direct runners below only in standalone mode.
+
 Use this reference when the working dataset is too sparse to support good curation.
 
 The missing layer is usually:

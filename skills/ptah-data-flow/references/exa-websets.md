@@ -1,5 +1,7 @@
 # Exa Websets
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Use this reference when Exa is the preferred enrichment or discovery layer.
 
 This is the relevant bundle point for the skill. It is a concise API/workflow reference, not a separate Exa skill.

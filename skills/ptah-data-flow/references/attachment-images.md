@@ -1,5 +1,7 @@
 # Image attachment optimization
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Read this reference only when the user explicitly asks to audit, fetch, populate,
 refresh, repair, or synchronize logos or other Airtable image attachments. Do
 not enter this workflow merely because the dataset contains a `Logo` field or

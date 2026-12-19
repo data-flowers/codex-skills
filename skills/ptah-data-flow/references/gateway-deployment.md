@@ -1,5 +1,7 @@
 # Ptah gateway deployment
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Use this reference when a saved Ptah connection must become active on a gateway, custom hostname, or production viewer.
 
 ## Contents

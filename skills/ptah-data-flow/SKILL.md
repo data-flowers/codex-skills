@@ -1,10 +1,33 @@
 ---
 name: ptah-data-flow
-description: Curate, validate, publish, and maintain Ptah datasets from rough sources. Use for Ptah taxonomy, grounded enrichment, Airtable publishing, website retirement, gateway deployment, and explicitly requested logo repair.
+description: Curate, validate, publish, and maintain Ptah data. Use for Garden dataset audits, multilingual discovery, freshness, research and proposal review, or standalone Ptah taxonomy, grounded enrichment, Airtable publishing, website retirement, gateway deployment and explicitly requested logo repair.
 ---
 # ptah-data-flow
 
 Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
+
+## First move — resolve the writer
+
+For data work, route the specific project before reading a handoff, looking for
+credentials, or running any provider, rewrite, upload or deployment tool.
+Skill maintenance itself uses [the release procedure](references/skill-maintenance.md).
+
+- **Garden-managed.** An explicit Garden dataset ID or trusted project binding
+  selects Garden. Follow [Garden operations](references/garden.md) first.
+  Resolve the permitted schema and current work, recover receipts and use Garden
+  for research, evidence, changes and delivery. Keep taxonomy and editorial
+  judgment here. Skip the local workflow, its credentials and its writers.
+- **Unmigrated.** Existing standalone projects and ordinary new local projects
+  keep the [local first move](#local-first-move) below. They need no new file,
+  Garden connection, migration or extra remote preflight.
+- **Uncertain.** A conflicting binding, orphaned Garden handoff, incomplete
+  migration or denied connection cannot authorize a different writer. Resolve
+  ownership from trusted project instructions or the user before dependent work.
+  Never infer migration from a folder name, available MCP, token or exported file.
+
+Use [the offline router](scripts/ptah_garden.py) on the explicit project root
+when checking a binding. Pass any trusted explicit dataset ID too. No helper
+result can override a known managed binding. A failed check blocks fallback.
 
 ## Operating principles
 
@@ -18,14 +41,25 @@ Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
 - Preserve layers of truth. Keep raw source values, normalized values, evidence,
   generated presentation text, initial classification, and final taxonomy
   distinct and traceable.
-- Maintain one canonical local dataset and derive every publication artifact and
-  remote delta from it.
+- Keep one authoritative dataset. Garden owns managed data and its journal.
+  Unmigrated projects keep their canonical local dataset.
 - Publish coherent releases. Complete the intended source, evidence, taxonomy,
   and validation passes before the first full remote publication.
 - Match verification to risk: comprehensive acceptance at major boundaries and
   focused validation for routine maintenance.
 
-## Invariants
+For either route, treat IDs as opaque text. Preserve source evidence, labels
+and reviewed corrections. Distinguish the last successful check from the last
+edit. Keep website availability, operating status, publication and logo health
+separate. Report which changes are proposed, accepted, released and visible.
+
+## Local workflow for unmigrated projects
+
+The following local invariants, state, bundled runners, direct publication and
+expected artifacts apply to the standalone route. For managed work, use the
+[Garden guide](references/garden.md) and its handoff instead.
+
+### Local invariants
 
 - Work locally first. Keep one canonical dataset and derive publish artifacts from it.
 - For directories and other multi-surface sources, preserve a source manifest
@@ -46,7 +80,7 @@ Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
 - Use only the current environment, the active workspace `.env`, or an explicitly named credential source. Never probe unrelated project tokens.
 - Continue through obvious unblocked transforms. State plainly whether the result is local, curated, publish-ready, or published.
 
-## First move
+### Local first move
 
 1. Read `./ptah-data-flow.state.json` when present. It is the compact current-state handoff.
 2. Read `./ptah-data-flow.progress.md` only when state is absent, the user asks for history, or the current decision needs older evidence.
@@ -56,7 +90,7 @@ Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
 4. For reusable starting prompts see [references/prompt-starters.md](references/prompt-starters.md). Read [references/stages.md](references/stages.md) only when stage routing or exit criteria are unclear.
 5. Read only the task-specific references below. Do not preload every reference.
 
-## Reference routing
+### Reference routing
 
 - Publish contract or canonical shape: [references/contracts.md](references/contracts.md)
 - Directory/source-system discovery, stable identity, and coverage:
@@ -79,7 +113,7 @@ Use this skill to onboard, repair, extend, publish, or maintain Ptah data.
 - Prior reusable lessons: [references/field-notes.md](references/field-notes.md)
 - Skill source/install synchronization, validation, commit, or release: [references/skill-maintenance.md](references/skill-maintenance.md)
 
-## Stage routing
+### Stage routing
 
 - Stage 0: unknown state or ambiguous failure; identify source, boundary, and next transform.
 - Stage 1: understand the source system and recover one structured source from
@@ -106,7 +140,7 @@ the complete artifact shape and checks membership in that taxonomy. Coverage,
 evidence quality, and state freshness remain distinct signals. For a routine
 narrow Stage 6 edit, validate only the changed ids, fields, and taxonomy pairs.
 
-## Model-backed work
+### Model-backed work
 
 - Treat model calls as an external data boundary. Send only an approved public-field allowlist with explicit context caps.
 - Use the shared rewrite runtime with dataset configuration; see [rewrite runners](references/rewrite-runners.md). Cache by exact id, model, prompt version, and a fingerprint of the relevant source fields.
@@ -120,14 +154,14 @@ narrow Stage 6 edit, validate only the changed ids, fields, and taxonomy pairs.
 - Use deterministic distribution checks for taxonomy design or complete-dataset review; send only changed, low-confidence, boundary, sparse, or oversized-bucket cases to a second model pass.
 - Never use a full model pass merely to fill placeholders. Leave blocked fields pending and record the blocker.
 
-## Logo and attachment boundary
+### Logo and attachment boundary
 
 - Enter this workflow only for explicit attachment work. Preserve existing logos by omitting them from general uploads.
 - Follow [attachment-images.md](references/attachment-images.md) for first-party discovery, identity review, contrast, completeness, normalization, and verified replacement. Never invent an official mark.
 - Before omitting an apparently blank logo, [review the served image on both backgrounds](references/attachment-images.md#review-an-apparently-blank-logo) at the viewer’s smallest display size. Preserve the client’s approved display decision.
 - Reuse reviewed assets only when source identity and transformation policy still match. Refresh remote sources explicitly when their bytes may have changed in place.
 
-## Airtable and gateway boundary
+### Airtable and gateway boundary
 
 - Inspect the actual base, table, view, filters, publish controls, and field types once before first publish, when the saved boundary is stale or ambiguous, or when remote behavior is surprising. Reuse that boundary for routine maintenance.
 - `Updated At` must be native Airtable `lastModifiedTime`; omit it from row payloads.
@@ -144,7 +178,7 @@ narrow Stage 6 edit, validate only the changed ids, fields, and taxonomy pairs.
   appear in the intended filtered view; `Ptah-visible` means the downstream
   application returns and renders them.
 
-## Token-efficient operation
+### Token-efficient operation
 
 - Use the bundled entrypoints and keep detailed artifacts on disk; return compact summaries under 2 KB. Add an orchestrator only when the actual dataset needs one.
 - Keep per-row and per-batch diagnostics in report files. Print milestones every 25-50 records and always print failures immediately.
@@ -155,13 +189,7 @@ narrow Stage 6 edit, validate only the changed ids, fields, and taxonomy pairs.
 - Retain final contact sheets and audit reports; keep per-tile previews and transient captures in temporary storage unless evidence retention is required.
 - A Codex task uses one configured model. Polling inside that task cannot switch to a cheaper model; use deterministic tools or a separately configured task/automation for detached low-cost monitoring.
 
-## Skill self-maintenance
-
-- When the user asks to turn a reusable lesson into this skill, update, commit, push, install, or compare Ptah versions, read [references/skill-maintenance.md](references/skill-maintenance.md).
-- Treat the version-controlled repository copy as the release source of truth and the Codex-installed copy as a runtime mirror. Fetch and reconcile the repository before editing; after release, refresh the installed copy from the final repository state and require a full-tree parity check.
-- Do not perform repository or installation maintenance during ordinary Ptah data work unless the user asks for it. Committing, pushing, or replacing an installed copy still requires the corresponding user authorization.
-
-## Outputs
+### Local outputs
 
 - one canonical local dataset
 - one source manifest and coverage audit for multi-surface or crawlable sources
@@ -169,3 +197,9 @@ narrow Stage 6 edit, validate only the changed ids, fields, and taxonomy pairs.
 - one compact current-state file when establishing or changing a stage boundary
 - one stage verification artifact for first/full publish or high-risk operations
 - one gateway acceptance artifact when deployment is in scope
+
+## Skill self-maintenance
+
+- When the user asks to turn a reusable lesson into this skill, update, commit, push, install, or compare Ptah versions, read [references/skill-maintenance.md](references/skill-maintenance.md).
+- Treat the version-controlled repository copy as the release source of truth and the Codex-installed copy as a runtime mirror. Fetch and reconcile the repository before editing; after release, refresh the installed copy from the final repository state and require a full-tree parity check.
+- Do not perform repository or installation maintenance during ordinary Ptah data work unless the user asks for it. Committing, pushing, or replacing an installed copy still requires the corresponding user authorization.

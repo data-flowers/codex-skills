@@ -1,5 +1,7 @@
 # Rewrite runners
 
+These direct steps apply to standalone projects. For [Garden-managed work](garden.md), use the registered Garden operation and the designated owner’s review path. If unavailable, report the gap without switching writers or requesting direct credentials.
+
 Use for an authorized model-backed rewrite of `Description` or `AI Context`.
 Enrich sparse evidence first; a rewrite cannot create missing facts.
 
